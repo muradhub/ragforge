@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAGForge</title>
+<style>
+  :root { --bg:#0f1115; --panel:#171a21; --line:#262a33; --text:#e6e8ec; --muted:#8b93a1; --accent:#6ea8fe; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.55 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 20px; }
+  h1 { font-size: 22px; margin: 0 0 4px; } .sub { color: var(--muted); margin: 0 0 24px; }
+  form { display:flex; gap:8px; flex-wrap:wrap; }
+  input[type=text] { flex:1 1 400px; padding:12px 14px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--text); font-size:15px; }
+  select, button { padding: 10px 12px; border-radius:8px; border:1px solid var(--line); background:var(--panel); color:var(--text); }
+  button { background: var(--accent); color:#0b1220; font-weight:600; border:none; cursor:pointer; }
+  label { color: var(--muted); display:flex; align-items:center; gap:6px; }
+  .answer { margin-top:24px; padding:16px 18px; background:var(--panel); border:1px solid var(--line); border-radius:10px; white-space:pre-wrap; }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .hit { margin-top:12px; padding:12px 14px; border-left:3px solid var(--accent); background:var(--panel); border-radius:6px; }
+  .hit h3 { margin:0 0 4px; font-size:14px; } .hit p { margin:0; color:#c3c8d1; font-size:14px; }
+  .score { color: var(--muted); font-weight: normal; font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>RAGForge</h1>
+  <p class="sub">Hybrid BM25 + dense retrieval, fused with RRF and reranked by a cross-encoder.</p>
+  <form id="f">
+    <input id="q" type="text" placeholder="Ask a question about your documents..." autofocus required>
+    <select id="mode"><option value="hybrid">hybrid</option><option value="dense">dense</option><option value="bm25">bm25</option></select>
+    <label><input id="rerank" type="checkbox" checked> rerank</label>
+    <button>Ask</button>
+  </form>
+  <div id="out"></div>
+</main>
+<script>
+const esc = s => s.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.getElementById('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  const out = document.getElementById('out');
+  out.innerHTML = '<p class="meta">Thinking...</p>';
+  const res = await fetch('/query', { method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({ question: q.value, mode: mode.value, rerank: rerank.checked }) });
+  const data = await res.json();
+  if (!res.ok) { out.innerHTML = `<div class="answer">${esc(data.detail || 'Error')}</div>`; return; }
+  const t = data.timings_ms;
+  out.innerHTML = `<div class="answer">${esc(data.answer)}</div>
+    <div class="meta">${esc(data.generator)} · retrieval ${t.retrieval} ms · total ${t.total} ms</div>` +
+    data.citations.map((c, i) => `<div class="hit"><h3>[${i + 1}] ${esc(c.title || c.doc_id)}
+      <span class="score">${c.source} ${c.score.toFixed(3)}</span></h3><p>${esc(c.text.slice(0, 400))}${c.text.length > 400 ? '…' : ''}</p></div>`).join('');
+});
+</script>
+</body>
+</html>
