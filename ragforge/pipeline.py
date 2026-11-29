@@ -75,6 +75,9 @@ class RAGPipeline:
         mode = mode or self.config.mode  # type: ignore[assignment]
         rerank = self.config.rerank if rerank is None else rerank
         timings: dict[str, float] = {}
+        if generate:
+            self._get_generator()  # load models before timing starts
+        _ = self.reranker if rerank else None
 
         t0 = time.perf_counter()
         hits = self.retriever.retrieve(question, k=k, mode=mode, rerank=rerank)
