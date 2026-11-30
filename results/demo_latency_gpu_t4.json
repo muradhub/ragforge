@@ -1,0 +1,51 @@
+{
+  "n_chunks": 14,
+  "questions": [
+    "Why does reciprocal rank fusion not need score normalisation?",
+    "How does a cross-encoder differ from a bi-encoder?",
+    "What does BM25 parameter b control?",
+    "What is nDCG?",
+    "What is hybrid search?"
+  ],
+  "repeats": 5,
+  "results": {
+    "hybrid": {
+      "retrieval_ms_median": 5.396908000022904,
+      "total_ms_median": 5.397953999988658,
+      "total_ms_mean": 5.432758400004332,
+      "n": 25
+    },
+    "hybrid+rerank": {
+      "retrieval_ms_median": 31.71147599999813,
+      "total_ms_median": 31.713093000007575,
+      "total_ms_mean": 32.74360428000591,
+      "n": 25
+    },
+    "hybrid+rerank+extractive": {
+      "retrieval_ms_median": 29.768093999962275,
+      "total_ms_median": 30.161034999991898,
+      "total_ms_mean": 30.30064727999843,
+      "n": 25,
+      "generation_ms_median": 0.37694200000260025
+    },
+    "hybrid+rerank+local_llm": {
+      "retrieval_ms_median": 28.669691000004605,
+      "total_ms_median": 1247.6193249999596,
+      "total_ms_mean": 1181.3459456000032,
+      "n": 5,
+      "generation_ms_median": 1218.5552200000416
+    }
+  },
+  "sample_local_answer": {
+    "question": "What is hybrid search?",
+    "answer": "Hybrid search runs a sparse retriever (BM25) and a dense retriever side by side and merges their result lists."
+  },
+  "hardware": {
+    "gpu": "Tesla T4",
+    "cuda": "13.0",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.22.1",
+    "cpu": "Intel(R) Xeon(R) CPU @ 2.00GHz",
+    "cpu_cores": 2
+  }
+}

@@ -11,3 +11,7 @@ venv/
 data/beir/
 *.log
 .env
+
+# local run artifacts (e.g. Colab GPU log bundles)
+*.zip
+ragforge_gpu_logs/

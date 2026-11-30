@@ -42,20 +42,22 @@ The core retrieval stack (BM25, vector index, fusion, chunking, IR metrics) is i
 
 [SciFact](https://github.com/beir-cellar/beir): 5,183 scientific abstracts, 300 expert-written claims with relevance labels. Zero-shot: no component was trained or tuned on this data.
 
-| Retriever | nDCG@10 | Recall@10 | MRR@10 | Recall@1 | ms/query (CPU) |
-|---|---:|---:|---:|---:|---:|
-| BM25 (from scratch) | 0.667 | 0.784 | 0.637 | 0.535 | 1 |
-| Dense (MiniLM-L6) | 0.654 | 0.804 | 0.611 | 0.485 | 13 |
-| Hybrid (RRF) | 0.695 | **0.838** | 0.657 | 0.535 | 14 |
-| Hybrid + Cross-Encoder | **0.710** | 0.828 | **0.681** | **0.575** | 2623 |
+| Retriever | nDCG@10 | Recall@10 | MRR@10 | Recall@1 | ms/query (CPU) | ms/query (T4 GPU) |
+|---|---:|---:|---:|---:|---:|---:|
+| BM25 (from scratch) | 0.667 | 0.784 | 0.637 | 0.535 | 1 | 2 |
+| Dense (MiniLM-L6) | 0.654 | 0.804 | 0.611 | 0.485 | 13 | 12 |
+| Hybrid (RRF) | 0.695 | **0.838** | 0.657 | 0.535 | 14 | 9 |
+| Hybrid + Cross-Encoder | **0.710** | 0.828 | **0.681** | **0.575** | 2623 | **169** |
 
 **Takeaways**
 
 - The from-scratch BM25 reproduces the published BEIR BM25 baseline (0.665 nDCG@10), which validates the implementation.
 - Neither retriever dominates: BM25 is better at the top of the ranking, dense recall is higher. **RRF fusion beats both** (+4.2% nDCG@10, +6.9% Recall@10 over BM25) for ~1 ms of extra cost.
-- **Cross-encoder reranking** adds a further +7.5% Recall@1 (0.535 → 0.575). This matters most for RAG, where only the top few passages reach the LLM. The cost is latency: ~2.6 s/query reranking 30 candidates on a laptop CPU, which a GPU or a smaller candidate pool would cut sharply.
+- **Cross-encoder reranking** adds a further +7.5% Recall@1 (0.535 → 0.575). This matters most for RAG, where only the top few passages reach the LLM. On a laptop CPU it costs ~2.6 s/query (30 candidates); **on a T4 GPU it drops to 169 ms/query (15.5× faster)**, which makes reranking practical for interactive use.
+- **Indexing** (encoding 7,660 chunks with MiniLM) takes 7.6 min on the CPU and **20 s on the T4 (23× faster)**.
+- The GPU gives **identical retrieval metrics** to the CPU, so the speed-ups come with no loss in quality. BM25 and exact vector search run in NumPy on the host CPU either way. The small BM25 and dense differences come from Colab's 2-core Xeon vs the laptop i7, not from the GPU.
 
-Measured on an Intel Core i7-1065G7 laptop CPU (no GPU) with `ragforge benchmark`. Raw numbers are in [`results/scifact.json`](results/scifact.json); indexing 7,660 chunks took 7.6 min.
+CPU: Intel Core i7-1065G7 laptop, no GPU ([`results/scifact.json`](results/scifact.json)). GPU: NVIDIA Tesla T4 on Google Colab, torch 2.14 / CUDA 13.0 ([`results/scifact_gpu_t4.json`](results/scifact_gpu_t4.json)). Both were run with `ragforge benchmark`. To reproduce the GPU numbers, open [`notebooks/colab_gpu_benchmark.ipynb`](notebooks/colab_gpu_benchmark.ipynb) in Colab [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/muradhub/ragforge/blob/main/notebooks/colab_gpu_benchmark.ipynb).
 
 ## Quickstart
 
@@ -96,7 +98,15 @@ curl -X POST localhost:8000/query -H "Content-Type: application/json" \
 }
 ```
 
-On the demo corpus (CPU): hybrid retrieval takes ~10 ms, hybrid + rerank ~420 ms, and local Qwen2.5-0.5B generation ~15 s.
+Latency on the demo corpus (median per query, models already loaded):
+
+| Stage | Laptop CPU | T4 GPU |
+|---|---:|---:|
+| Hybrid retrieval | ~10 ms | 5 ms |
+| Hybrid + rerank | ~420 ms | 32 ms |
+| Local Qwen2.5-0.5B generation | ~15 s | 1.2 s |
+
+GPU numbers are from [`results/demo_latency_gpu_t4.json`](results/demo_latency_gpu_t4.json).
 
 Example answer from the local LLM backend (`--generator local`):
 
@@ -151,6 +161,8 @@ ragforge/
   eval/            IR metrics + BEIR benchmark runner
 tests/             unit + end-to-end tests (run offline)
 data/demo/         sample corpus on retrieval topics
+notebooks/         Colab GPU benchmark notebook
+results/           benchmark outputs (CPU + T4 GPU)
 ```
 
 ## Development
