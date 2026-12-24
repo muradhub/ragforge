@@ -59,6 +59,23 @@ The core retrieval stack (BM25, vector index, fusion, chunking, IR metrics) is i
 
 CPU: Intel Core i7-1065G7 laptop, no GPU ([`results/scifact.json`](results/scifact.json)). GPU: NVIDIA Tesla T4 on Google Colab, torch 2.14 / CUDA 13.0 ([`results/scifact_gpu_t4.json`](results/scifact_gpu_t4.json)). Both were run with `ragforge benchmark`. To reproduce the GPU numbers, open [`notebooks/colab_gpu_benchmark.ipynb`](notebooks/colab_gpu_benchmark.ipynb) in Colab [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/muradhub/ragforge/blob/main/notebooks/colab_gpu_benchmark.ipynb).
 
+## BM25 query latency
+
+RAGForge converts posting lists to contiguous NumPy arrays when an index is built or loaded.
+During a query, it computes document-length normalization only for chunks that contain a
+query term. Existing saved indexes use the same format.
+
+The local CPU benchmark used 50,000 deterministic synthetic chunks. Each value is the median
+per-query time across five runs of 80 repetitions of that query. Timings include BM25 scoring
+and top-k selection. Scores and ranked hits matched the previous implementation.
+
+| Query | Before | After | Speedup |
+|---|---:|---:|---:|
+| Three infrequent terms | 0.579 ms | 0.173 ms | 3.35× |
+| One common and one infrequent term | 12.581 ms | 0.487 ms | 25.81× |
+| Two common terms | 24.295 ms | 1.022 ms | 23.76× |
+| Missing term | 0.131 ms | 0.110 ms | 1.20× |
+
 ## Quickstart
 
 ```bash
