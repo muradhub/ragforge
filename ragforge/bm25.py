@@ -28,42 +28,53 @@ class BM25Index:
     def __init__(self, k1: float = 1.5, b: float = 0.75):
         self.k1 = k1
         self.b = b
-        self.postings: dict[str, list[tuple[int, int]]] = defaultdict(list)
+        self._postings: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         self.doc_len = np.zeros(0, dtype=np.float32)
         self.avgdl = 0.0
         self.n_docs = 0
         self.idf: dict[str, float] = {}
 
     def fit(self, texts: list[str]) -> BM25Index:
-        self.postings = defaultdict(list)
+        postings: dict[str, list[tuple[int, int]]] = defaultdict(list)
         lengths = []
         for doc_idx, text in enumerate(texts):
             tf = Counter(tokenize(text))
             lengths.append(sum(tf.values()))
             for term, freq in tf.items():
-                self.postings[term].append((doc_idx, freq))
-        self.n_docs = len(texts)
-        self.doc_len = np.asarray(lengths, dtype=np.float32)
-        self.avgdl = float(self.doc_len.mean()) if self.n_docs else 0.0
-        self.idf = {
-            term: math.log(1 + (self.n_docs - len(p) + 0.5) / (len(p) + 0.5))
-            for term, p in self.postings.items()
-        }
+                postings[term].append((doc_idx, freq))
+        self._load_postings(postings, lengths)
         return self
+
+    def _load_postings(
+        self, postings: dict[str, list[tuple[int, int]]], lengths: list[float]
+    ) -> None:
+        self.doc_len = np.asarray(lengths, dtype=np.float32)
+        self.n_docs = len(self.doc_len)
+        self.avgdl = float(self.doc_len.mean()) if self.n_docs else 0.0
+        self._postings = {}
+        self.idf = {}
+        for term, pairs in postings.items():
+            if pairs:
+                # Keep indices and frequencies contiguous for repeated queries.
+                indices, frequencies = np.asarray(pairs, dtype=np.int64).T.copy()
+                self._postings[term] = indices, frequencies
+                self.idf[term] = math.log(1 + (self.n_docs - len(pairs) + 0.5) / (len(pairs) + 0.5))
 
     def scores(self, query: str) -> np.ndarray:
         """Return a dense score vector over all indexed documents."""
         out = np.zeros(self.n_docs, dtype=np.float32)
         if not self.n_docs:
             return out
-        norm = self.k1 * (1 - self.b + self.b * self.doc_len / max(self.avgdl, 1e-9))
+        avgdl = max(self.avgdl, 1e-9)
         for term in set(tokenize(query)):
-            plist = self.postings.get(term)
-            if not plist:
+            posting = self._postings.get(term)
+            if posting is None:
                 continue
-            idx = np.fromiter((p[0] for p in plist), dtype=np.int64, count=len(plist))
-            tf = np.fromiter((p[1] for p in plist), dtype=np.float32, count=len(plist))
-            out[idx] += self.idf[term] * tf * (self.k1 + 1) / (tf + norm[idx])
+            indices, frequencies = posting
+            tf = frequencies.astype(np.float32)
+            # Only compute length normalization for documents containing the term.
+            norm = self.k1 * (1 - self.b + self.b * self.doc_len[indices] / avgdl)
+            out[indices] += self.idf[term] * tf * (self.k1 + 1) / (tf + norm)
         return out
 
     def search(self, query: str, k: int = 10) -> list[tuple[int, float]]:
@@ -72,18 +83,20 @@ class BM25Index:
 
     # --- persistence -------------------------------------------------------
     def state_dict(self) -> dict:
-        return {"k1": self.k1, "b": self.b, "postings": dict(self.postings),
-                "doc_len": self.doc_len.tolist()}
+        return {
+            "k1": self.k1,
+            "b": self.b,
+            "postings": {
+                term: list(zip(indices.tolist(), frequencies.tolist(), strict=True))
+                for term, (indices, frequencies) in self._postings.items()
+            },
+            "doc_len": self.doc_len.tolist(),
+        }
 
     @classmethod
     def from_state_dict(cls, state: dict) -> BM25Index:
         idx = cls(state["k1"], state["b"])
-        idx.postings = defaultdict(list, {t: [tuple(p) for p in ps] for t, ps in state["postings"].items()})
-        idx.doc_len = np.asarray(state["doc_len"], dtype=np.float32)
-        idx.n_docs = len(idx.doc_len)
-        idx.avgdl = float(idx.doc_len.mean()) if idx.n_docs else 0.0
-        idx.idf = {t: math.log(1 + (idx.n_docs - len(p) + 0.5) / (len(p) + 0.5))
-                   for t, p in idx.postings.items()}
+        idx._load_postings(state["postings"], state["doc_len"])
         return idx
 
 

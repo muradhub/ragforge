@@ -70,6 +70,22 @@ def test_bm25_roundtrip():
     np.testing.assert_allclose(idx.scores("cat mat"), clone.scores("cat mat"))
 
 
+def test_bm25_loads_legacy_postings_and_replaces_them_on_refit():
+    state = {
+        "k1": 1.5,
+        "b": 0.75,
+        "postings": {"alpha": [[0, 2], [2, 1]], "beta": [[1, 1]]},
+        "doc_len": [2.0, 1.0, 1.0],
+    }
+    idx = BM25Index.from_state_dict(state)
+    fresh = BM25Index().fit(["alpha alpha", "beta", "alpha"])
+    np.testing.assert_array_equal(idx.scores("alpha alpha beta"), fresh.scores("alpha alpha beta"))
+    assert idx.state_dict() == fresh.state_dict()
+    idx.fit(["beta"])
+    assert idx.search("alpha") == []
+    assert idx.search("beta")[0][0] == 0
+
+
 def test_top_k_sorted():
     assert top_k(np.array([0.1, 0.9, 0.0, 0.5]), 3) == [(1, 0.9), (3, 0.5), (0, pytest.approx(0.1))]
 
