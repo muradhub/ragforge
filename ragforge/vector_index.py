@@ -41,5 +41,5 @@ class VectorIndex:
     def load(cls, path: str | Path) -> VectorIndex:
         vecs = np.load(Path(path))
         idx = cls(vecs.shape[1])
-        idx.vectors = vecs.astype(np.float32)
+        idx.vectors = vecs.astype(np.float32, copy=False)
         return idx

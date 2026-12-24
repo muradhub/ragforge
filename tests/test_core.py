@@ -116,6 +116,15 @@ def test_vector_index_search_and_io(tmp_path):
         idx.add(np.zeros((1, 3)))
 
 
+def test_vector_index_load_converts_legacy_dtype(tmp_path):
+    path = tmp_path / "v.npy"
+    np.save(path, np.array([[0.0, 1.0]], dtype=np.float64))
+    idx = VectorIndex.load(path)
+    assert idx.vectors.dtype == np.float32
+    idx.add(np.array([[1.0, 0.0]], dtype=np.float32))
+    assert idx.search(np.array([1.0, 0.0], dtype=np.float32)) == [(1, 1.0)]
+
+
 # ---------------------------------------------------------------- metrics
 
 
