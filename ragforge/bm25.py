@@ -55,6 +55,7 @@ class BM25Index:
         self.idf = {}
         for term, pairs in postings.items():
             if pairs:
+                # Keep indices and frequencies contiguous for repeated queries.
                 indices, frequencies = np.asarray(pairs, dtype=np.int64).T.copy()
                 self._postings[term] = indices, frequencies
                 self.idf[term] = math.log(1 + (self.n_docs - len(pairs) + 0.5) / (len(pairs) + 0.5))
@@ -71,6 +72,7 @@ class BM25Index:
                 continue
             indices, frequencies = posting
             tf = frequencies.astype(np.float32)
+            # Only compute length normalization for documents containing the term.
             norm = self.k1 * (1 - self.b + self.b * self.doc_len[indices] / avgdl)
             out[indices] += self.idf[term] * tf * (self.k1 + 1) / (tf + norm)
         return out
