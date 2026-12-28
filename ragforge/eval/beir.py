@@ -65,7 +65,8 @@ def run_benchmark(dataset: str = "scifact", config: RAGConfig | None = None,
     index_s = time.perf_counter() - t0
     print(f"indexed {len(docs)} docs -> {n_chunks} chunks in {index_s:.1f}s")
 
-    variants = [("BM25", "bm25", False), ("Dense (MiniLM)", "dense", False),
+    dense_label = "MiniLM" if config.embedder == RAGConfig.embedder else config.embedder
+    variants = [("BM25", "bm25", False), (f"Dense ({dense_label})", "dense", False),
                 ("Hybrid (RRF)", "hybrid", False)]
     if config.reranker:
         variants.append(("Hybrid + Cross-Encoder", "hybrid", True))

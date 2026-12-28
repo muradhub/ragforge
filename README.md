@@ -38,6 +38,37 @@ The core retrieval stack (BM25, vector index, fusion, chunking, IR metrics) is i
 | Serving | FastAPI (`/query`, `/documents`, `/stats`, `/health`) + single-file web UI |
 | Engineering | pytest suite (no model downloads needed), ruff, GitHub Actions matrix CI, Dockerfile |
 
+## Optional BGE retrieval
+
+Use `--embedder bge-base` to build a new index. Existing MiniLM indexes keep their original behavior.
+For interactive search, add `--no-rerank` to skip the cross-encoder.
+
+```bash
+ragforge ingest data/demo --index .ragforge/bge --embedder bge-base
+ragforge ask "What is reciprocal rank fusion?" --index .ragforge/bge --no-rerank
+ragforge benchmark --dataset scifact --out results/baseline
+ragforge benchmark --dataset scifact --embedder bge-base --out results/optimized
+```
+
+The preset uses BAAI/bge-base-en-v1.5 with a query instruction, CLS pooling and a 512-token limit.
+Both models use FP16 on CUDA. Hybrid search uses reciprocal rank fusion with k=10 and weights
+of 1 for BM25 and 2 for BGE. Reranking adds the cross-encoder ranking with weight 2 over 30
+benchmark candidates. Hybrid reranked scores represent fused ranks.
+
+One run per configuration on the same Colab Tesla T4, with 300 SciFact queries and 7,660 chunks.
+Times include retrieval and optional reranking, excluding model loading and generation.
+[Full results](results/scifact_bge_comparison.json)
+
+| Hybrid search | nDCG@10 | Recall@10 | MRR@10 | Recall@1 | Mean ms/query |
+|---|---:|---:|---:|---:|---:|
+| MiniLM | 0.6950 | 0.8379 | 0.6568 | 0.5355 | 7.42 |
+| MiniLM + reranking | 0.7099 | 0.8281 | 0.6809 | 0.5748 | 161.04 |
+| BGE | 0.7474 | 0.8809 | 0.7118 | 0.5883 | 12.46 |
+| BGE + reranking | 0.7567 | 0.8929 | 0.7205 | 0.6043 | 110.48 |
+
+BGE indexing took 37.9 seconds versus 20.7 for MiniLM. Vector storage doubles from 384 to
+768 float32 values per chunk. CPU performance of the BGE preset is unmeasured.
+
 ## Benchmark: BEIR SciFact
 
 [SciFact](https://github.com/beir-cellar/beir): 5,183 scientific abstracts, 300 expert-written claims with relevance labels. Zero-shot: no component was trained or tuned on this data.

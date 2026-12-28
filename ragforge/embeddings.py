@@ -25,7 +25,7 @@ class Embedder(Protocol):
 
 class TransformerEmbedder:
     def __init__(self, model_name: str = "sentence-transformers/all-MiniLM-L6-v2",
-                 device: str | None = None, max_length: int = 256):
+                 device: str | None = None, max_length: int = 256, *, bge: bool = False):
         import torch
         from transformers import AutoModel, AutoTokenizer
 
@@ -34,12 +34,17 @@ class TransformerEmbedder:
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.tokenizer = AutoTokenizer.from_pretrained(model_name)
         self.model = AutoModel.from_pretrained(model_name).to(self.device).eval()
+        self.bge = bge
+        if bge and torch.device(self.device).type == "cuda":
+            self.model.half()
         self.max_length = max_length
         self.dim = int(self.model.config.hidden_size)
 
     def encode(self, texts: list[str], batch_size: int = 32, is_query: bool = False,
                show_progress: bool = False) -> np.ndarray:
         torch = self.torch
+        if self.bge and is_query:
+            texts = ["Represent this sentence for searching relevant passages: " + t for t in texts]
         out = []
         # sort by length to minimise padding, then restore order
         order = np.argsort([-len(t) for t in texts])
@@ -53,8 +58,11 @@ class TransformerEmbedder:
                 enc = self.tokenizer(batch, padding=True, truncation=True,
                                      max_length=self.max_length, return_tensors="pt").to(self.device)
                 hidden = self.model(**enc).last_hidden_state
-                mask = enc["attention_mask"].unsqueeze(-1).to(hidden.dtype)
-                pooled = (hidden * mask).sum(1) / mask.sum(1).clamp(min=1e-9)
+                if self.bge:
+                    pooled = hidden[:, 0].float()
+                else:
+                    mask = enc["attention_mask"].unsqueeze(-1).to(hidden.dtype)
+                    pooled = (hidden * mask).sum(1) / mask.sum(1).clamp(min=1e-9)
                 pooled = torch.nn.functional.normalize(pooled, p=2, dim=1)
                 out.append(pooled.cpu().numpy())
         if not out:
@@ -89,6 +97,8 @@ class HashingEmbedder:
 
 
 def load_embedder(name: str) -> Embedder:
+    if name == "bge-base":
+        return TransformerEmbedder("BAAI/bge-base-en-v1.5", max_length=512, bge=True)
     if name.startswith("hashing"):
         dim = int(name.split("-")[1]) if "-" in name else 512
         return HashingEmbedder(dim)

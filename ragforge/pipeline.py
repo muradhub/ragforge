@@ -44,7 +44,9 @@ class RAGPipeline:
     @property
     def reranker(self) -> CrossEncoderReranker | None:
         if self._reranker is None and self.config.reranker and self.config.rerank:
-            self._reranker = CrossEncoderReranker(self.config.reranker)
+            self._reranker = CrossEncoderReranker(
+                self.config.reranker, fp16=self.config.embedder == "bge-base"
+            )
         return self._reranker
 
     def _get_generator(self) -> Generator:
@@ -55,7 +57,8 @@ class RAGPipeline:
     @property
     def retriever(self) -> HybridRetriever:
         return HybridRetriever(self.chunks, self.bm25, self.vectors, self.embedder,
-                               self.reranker if self.config.rerank else None)
+                               self.reranker if self.config.rerank else None,
+                               weighted_fusion=self.config.embedder == "bge-base")
 
     # --- indexing ------------------------------------------------------------
     def add_documents(self, docs: list[Document], show_progress: bool = False) -> int:

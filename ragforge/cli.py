@@ -7,6 +7,7 @@ import json
 import sys
 
 DEFAULT_INDEX = ".ragforge/index"
+EMBEDDER_HELP = "Hugging Face model ID, hashing-N, or bge-base for BGE with weighted hybrid retrieval"
 
 
 def cmd_ingest(args: argparse.Namespace) -> None:
@@ -64,7 +65,7 @@ def main(argv: list[str] | None = None) -> None:
     s = sub.add_parser("ingest", help="index files or folders")
     s.add_argument("paths", nargs="+")
     s.add_argument("--index", default=DEFAULT_INDEX)
-    s.add_argument("--embedder", default="sentence-transformers/all-MiniLM-L6-v2")
+    s.add_argument("--embedder", default="sentence-transformers/all-MiniLM-L6-v2", help=EMBEDDER_HELP)
     s.add_argument("--chunk-size", type=int, default=800)
     s.add_argument("--overlap", type=int, default=120)
     s.set_defaults(func=cmd_ingest)
@@ -88,7 +89,7 @@ def main(argv: list[str] | None = None) -> None:
 
     s = sub.add_parser("benchmark", help="evaluate retrievers on a BEIR dataset")
     s.add_argument("--dataset", default="scifact")
-    s.add_argument("--embedder", default="sentence-transformers/all-MiniLM-L6-v2")
+    s.add_argument("--embedder", default="sentence-transformers/all-MiniLM-L6-v2", help=EMBEDDER_HELP)
     s.add_argument("--limit", type=int, default=None, help="only the first N queries")
     s.add_argument("--no-rerank", action="store_true")
     s.add_argument("--out", default="results")

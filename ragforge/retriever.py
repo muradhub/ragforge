@@ -17,7 +17,8 @@ Mode = Literal["bm25", "dense", "hybrid"]
 class HybridRetriever:
     def __init__(self, chunks: list[Chunk], bm25: BM25Index, vectors: VectorIndex | None,
                  embedder: Embedder | None, reranker: CrossEncoderReranker | None = None,
-                 candidate_depth: int = 50, rrf_k: int = 60):
+                 candidate_depth: int = 50, rrf_k: int = 60, weighted_fusion: bool = False):
+        self.weighted_fusion = weighted_fusion
         self.chunks = chunks
         self.bm25 = bm25
         self.vectors = vectors
@@ -43,14 +44,25 @@ class HybridRetriever:
         elif mode == "hybrid":
             sparse = [i for i, _ in self.bm25.search(query, depth)]
             dense = [i for i, _ in self._dense(query, depth)]
-            hits, source = reciprocal_rank_fusion([sparse, dense], k=self.rrf_k)[:depth], "hybrid"
+            if self.weighted_fusion:
+                hits = reciprocal_rank_fusion([sparse, dense], k=10, weights=[1, 2])[:depth]
+            else:
+                hits = reciprocal_rank_fusion([sparse, dense], k=self.rrf_k)[:depth]
+            source = "hybrid"
         else:
             raise ValueError(f"unknown mode {mode!r}")
 
         if rerank and self.reranker is not None and hits:
             cand = hits[:rerank_depth]
             scores = self.reranker.score(query, [self.chunks[i].text for i, _ in cand])
-            order = scores.argsort()[::-1]
-            hits, source = [(cand[j][0], float(scores[j])) for j in order], "rerank"
+            if self.weighted_fusion and mode == "hybrid":
+                # Keep the retrieval evidence, but only return scored candidates.
+                ranked = [cand[j][0] for j in (-scores).argsort(kind="stable")]
+                allowed = set(ranked)
+                fused = reciprocal_rank_fusion([sparse, dense, ranked], k=10, weights=[1, 2, 2])
+                hits = [(i, s) for i, s in fused if i in allowed]
+            else:
+                hits = [(cand[j][0], float(scores[j])) for j in scores.argsort()[::-1]]
+            source = "rerank"
 
         return [ScoredChunk(self.chunks[i], s, source) for i, s in hits[:k]]

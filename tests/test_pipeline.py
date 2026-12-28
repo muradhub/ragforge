@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
@@ -11,6 +12,24 @@ from ragforge.loaders import load_path
 from ragforge.pipeline import RAGConfig, RAGPipeline
 
 DEMO = Path(__file__).resolve().parents[1] / "data" / "demo"
+
+
+def test_weighted_hybrid_retains_evidence_and_respects_depth(pipe, monkeypatch):
+    retriever = pipe.retriever
+    retriever.weighted_fusion = True
+    monkeypatch.setattr(retriever.bm25, "search", lambda q, depth: [(0, 3), (1, 2), (2, 1)])
+    monkeypatch.setattr(retriever, "_dense", lambda q, depth: [(0, 1), (1, .9), (2, .8)])
+
+    class ReverseScores:
+        def score(self, query, passages):
+            assert len(passages) == 2
+            return np.array([0., 1.])
+
+    retriever.reranker = ReverseScores()
+    hits = retriever.retrieve("query", rerank=True, rerank_depth=2)
+    assert [h.chunk for h in hits] == pipe.chunks[:2]
+    dense = retriever.retrieve("query", mode="dense", rerank=True, rerank_depth=2)
+    assert [h.chunk for h in dense] == pipe.chunks[:2][::-1]
 
 
 @pytest.fixture(scope="module")
